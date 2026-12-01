@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" width="1200" height="650" role="img" aria-labelledby="t d">
+  <title id="t">How flag-judge works</title>
+  <desc id="d">Four stages. Record: the UserPromptSubmit hook saves the prompt. Detect: the async Stop hook checks the finished turn for a model downgrade, a refusal or an API error at zero token cost; clean turns exit silently. Isolate: low-token headless probes narrow the trigger down to a sentence and clause. Wake and fix: the hook exits with code 2, Claude receives a flag-judge note, rewrites only the flagged part, verifies it in one probe and retries on the target model.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#8391ab"/>
+    </marker>
+    <marker id="arrowG" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#3fb950"/>
+    </marker>
+    <marker id="arrowV" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 Z" fill="#a78bfa"/>
+    </marker>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, "Liberation Mono", monospace; }
+      .card { fill: #121a2c; stroke: #2a3350; }
+      .title { font-size: 21px; font-weight: 700; fill: #f3f6fb; }
+      .body { font-size: 14.5px; fill: #b6c0d4; }
+      .muted { font-size: 13px; fill: #8391ab; }
+      .num { font-size: 15px; font-weight: 700; fill: #0b1020; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="650" rx="20" fill="#0b1020"/>
+  <rect x="0.5" y="0.5" width="1199" height="649" rx="19.5" fill="none" stroke="#2a3350"/>
+
+  <!-- connectors between cards -->
+  <g class="sans muted" text-anchor="middle">
+    <line x1="274" y1="220" x2="324" y2="220" stroke="#8391ab" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="300" y="206">turn ends</text>
+    <line x1="574" y1="220" x2="624" y2="220" stroke="#f5a524" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="600" y="206" fill="#f5a524">flagged</text>
+    <line x1="874" y1="220" x2="924" y2="220" stroke="#8391ab" stroke-width="2" marker-end="url(#arrow)"/>
+    <text x="900" y="206">found</text>
+  </g>
+
+  <!-- 1 · Record -->
+  <g transform="translate(30 40)">
+    <rect class="card" width="240" height="380" rx="14"/>
+    <rect width="240" height="5" rx="2.5" fill="#58a6ff"/>
+    <circle cx="30" cy="40" r="14" fill="#58a6ff"/>
+    <text x="30" y="45.5" text-anchor="middle" class="sans num">1</text>
+    <text x="54" y="47" class="sans title">Record</text>
+    <rect x="18" y="70" width="204" height="28" rx="7" fill="#58a6ff" fill-opacity="0.1" stroke="#58a6ff" stroke-opacity="0.4"/>
+    <text x="120" y="89" text-anchor="middle" class="mono" font-size="12.5" fill="#9ccbff">UserPromptSubmit · sync</text>
+    <g class="sans body">
+      <text x="22" y="136">• Fires before every turn</text>
+      <text x="22" y="166">• Saves the prompt to the</text>
+      <text x="34" y="187">session state file</text>
+      <text x="22" y="217">• Resets the retry counter</text>
+      <text x="22" y="247">• Ignores its own</text>
+      <text x="34" y="268">/flag-judge turns</text>
+    </g>
+    <rect x="18" y="330" width="204" height="30" rx="15" fill="#1a2338"/>
+    <text x="120" y="350" text-anchor="middle" class="sans muted">timeout 15 s · no network</text>
+  </g>
+
+  <!-- 2 · Detect -->
+  <g transform="translate(330 40)">
+    <rect class="card" width="240" height="380" rx="14"/>
+    <rect width="240" height="5" rx="2.5" fill="#3fb950"/>
+    <circle cx="30" cy="40" r="14" fill="#3fb950"/>
+    <text x="30" y="45.5" text-anchor="middle" class="sans num">2</text>
+    <text x="54" y="47" class="sans title">Detect</text>
+    <rect x="18" y="70" width="204" height="28" rx="7" fill="#3fb950" fill-opacity="0.1" stroke="#3fb950" stroke-opacity="0.4"/>
+    <text x="120" y="89" text-anchor="middle" class="mono" font-size="12.5" fill="#7ee38f">Stop · async + rewake</text>
+    <g class="sans body">
+      <text x="22" y="136">• Reads the finished turn</text>
+      <text x="34" y="157">from the transcript</text>
+    </g>
+    <g class="sans body">
+      <rect x="22" y="180" width="196" height="30" rx="7" fill="#0e1424" stroke="#2a3350"/>
+      <text x="36" y="200"><tspan fill="#f5a524">?</tspan>  Model downgraded</text>
+      <rect x="22" y="218" width="196" height="30" rx="7" fill="#0e1424" stroke="#2a3350"/>
+      <text x="36" y="238"><tspan fill="#f5a524">?</tspan>  Refusal in the reply</text>
+      <rect x="22" y="256" width="196" height="30" rx="7" fill="#0e1424" stroke="#2a3350"/>
+      <text x="36" y="276"><tspan fill="#f5a524">?</tspan>  API / flag error</text>
+    </g>
+    <rect x="18" y="330" width="204" height="30" rx="15" fill="#3fb950" fill-opacity="0.15"/>
+    <text x="120" y="350" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#7ee38f">0 tokens · local checks</text>
+  </g>
+
+  <!-- 3 · Isolate -->
+  <g transform="translate(630 40)">
+    <rect class="card" width="240" height="380" rx="14" stroke="#f5a524" stroke-opacity="0.6"/>
+    <rect width="240" height="5" rx="2.5" fill="#f5a524"/>
+    <circle cx="30" cy="40" r="14" fill="#f5a524"/>
+    <text x="30" y="45.5" text-anchor="middle" class="sans num">3</text>
+    <text x="54" y="47" class="sans title">Isolate</text>
+    <rect x="18" y="70" width="204" height="28" rx="7" fill="#f5a524" fill-opacity="0.1" stroke="#f5a524" stroke-opacity="0.4"/>
+    <text x="120" y="89" text-anchor="middle" class="mono" font-size="12.5" fill="#ffc861">diagnoseFlag()</text>
+    <g class="sans body">
+      <text x="22" y="136">• Regex risk scan marks</text>
+      <text x="34" y="157">suspect sentences (free)</text>
+      <text x="22" y="187">• Headless probes: low</text>
+      <text x="34" y="208">effort, no tools, 1 turn</text>
+      <text x="22" y="238">• Delta-debugging narrows</text>
+      <text x="34" y="259">it to sentence → clause</text>
+      <text x="22" y="289">• Probe results are cached</text>
+    </g>
+    <rect x="18" y="330" width="204" height="30" rx="15" fill="#f5a524" fill-opacity="0.15"/>
+    <text x="120" y="350" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#ffc861">budget 8 · typically 2–3</text>
+  </g>
+
+  <!-- 4 · Wake & fix -->
+  <g transform="translate(930 40)">
+    <rect class="card" width="240" height="380" rx="14"/>
+    <rect width="240" height="5" rx="2.5" fill="#a78bfa"/>
+    <circle cx="30" cy="40" r="14" fill="#a78bfa"/>
+    <text x="30" y="45.5" text-anchor="middle" class="sans num">4</text>
+    <text x="54" y="47" class="sans title">Wake &amp; fix</text>
+    <rect x="18" y="70" width="204" height="28" rx="7" fill="#a78bfa" fill-opacity="0.1" stroke="#a78bfa" stroke-opacity="0.4"/>
+    <text x="120" y="89" text-anchor="middle" class="mono" font-size="12.5" fill="#c9b8ff">exit 2 → Claude wakes</text>
+    <g class="sans body">
+      <text x="22" y="136">• Claude receives a</text>
+      <text x="34" y="157" class="mono" font-size="13.5" fill="#ffc861">[flag-judge]</text>
+      <text x="136" y="157">note</text>
+      <text x="22" y="187">• Rewrites only the flagged</text>
+      <text x="34" y="208">part, context intact</text>
+      <text x="22" y="238">• Verifies it in one probe</text>
+      <text x="34" y="259" class="mono" font-size="13" fill="#9aa6bd">fj.mjs verify</text>
+      <text x="22" y="289">• Continues on the target</text>
+      <text x="34" y="310">model</text>
+    </g>
+    <rect x="18" y="330" width="204" height="30" rx="15" fill="#a78bfa" fill-opacity="0.15"/>
+    <text x="120" y="350" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#c9b8ff">max 3 retries per prompt</text>
+  </g>
+
+  <!-- clean branch -->
+  <line x1="450" y1="420" x2="450" y2="466" stroke="#3fb950" stroke-width="2" marker-end="url(#arrowG)"/>
+  <text x="462" y="448" class="sans muted" fill="#7ee38f">clean</text>
+  <g transform="translate(330 470)">
+    <rect width="240" height="66" rx="12" fill="#3fb950" fill-opacity="0.08" stroke="#3fb950" stroke-opacity="0.55"/>
+    <text x="120" y="28" text-anchor="middle" class="sans" font-size="16" font-weight="700" fill="#7ee38f">Exit silently</text>
+    <text x="120" y="50" text-anchor="middle" class="sans muted">remember the clean model</text>
+  </g>
+
+  <!-- retry loop -->
+  <path d="M1050 420 V590 H150 V428" fill="none" stroke="#a78bfa" stroke-width="2" stroke-dasharray="7 6" marker-end="url(#arrowV)"/>
+  <rect x="640" y="577" width="380" height="26" rx="13" fill="#0b1020"/>
+  <text x="830" y="595" text-anchor="middle" class="sans" font-size="14" fill="#c9b8ff">next turn: verified prompt on the target model</text>
+</svg>

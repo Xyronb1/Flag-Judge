@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="t d">
+  <title id="t">flag-judge</title>
+  <desc id="d">Passive flag and model-downgrade guard for Claude Code. Zero tokens on clean turns, pinpoints the exact flagged sentence with a few low-token probes.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1020"/>
+      <stop offset="1" stop-color="#151b2e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.45" r="0.5">
+      <stop offset="0" stop-color="#f5a524" stop-opacity="0.18"/>
+      <stop offset="1" stop-color="#f5a524" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <path d="M32 0H0V32" fill="none" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    </pattern>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, "Liberation Mono", monospace; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="340" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#grid)"/>
+  <rect width="1200" height="340" rx="20" fill="url(#glow)"/>
+  <rect x="0.5" y="0.5" width="1199" height="339" rx="19.5" fill="none" stroke="#2a3350"/>
+
+  <!-- logo: pennant flag on a pole -->
+  <g transform="translate(64 70)">
+    <rect x="0" y="0" width="64" height="64" rx="16" fill="#f5a524" fill-opacity="0.12" stroke="#f5a524" stroke-opacity="0.5"/>
+    <path d="M22 14 V52" stroke="#f5a524" stroke-width="4" stroke-linecap="round"/>
+    <path d="M24 15 H46 L40 24 L46 33 H24 Z" fill="#f5a524"/>
+  </g>
+
+  <text x="148" y="117" class="sans" font-size="54" font-weight="700" fill="#f3f6fb" letter-spacing="-1">flag-judge</text>
+
+  <text x="64" y="186" class="sans" font-size="26" font-weight="600" fill="#e6ebf5">Find the exact sentence that got your prompt flagged.</text>
+  <text x="64" y="222" class="sans" font-size="19" fill="#9aa6bd">A passive guard for Claude Code that catches model downgrades and</text>
+  <text x="64" y="248" class="sans" font-size="19" fill="#9aa6bd">policy refusals, then pinpoints the trigger with a few low-token probes.</text>
+
+  <!-- chips -->
+  <g class="sans" font-size="15" font-weight="600">
+    <rect x="64" y="276" width="196" height="34" rx="17" fill="#3fb950" fill-opacity="0.12" stroke="#3fb950" stroke-opacity="0.55"/>
+    <circle cx="86" cy="293" r="5" fill="#3fb950"/>
+    <text x="100" y="298" fill="#7ee38f">0 tokens when clean</text>
+
+    <rect x="272" y="276" width="214" height="34" rx="17" fill="#58a6ff" fill-opacity="0.12" stroke="#58a6ff" stroke-opacity="0.55"/>
+    <circle cx="294" cy="293" r="5" fill="#58a6ff"/>
+    <text x="308" y="298" fill="#9ccbff">Sentence &amp; clause level</text>
+
+    <rect x="498" y="276" width="178" height="34" rx="17" fill="#a78bfa" fill-opacity="0.12" stroke="#a78bfa" stroke-opacity="0.55"/>
+    <circle cx="520" cy="293" r="5" fill="#a78bfa"/>
+    <text x="534" y="298" fill="#c9b8ff">Zero dependencies</text>
+  </g>
+
+  <!-- right: prompt units with one isolated sentence -->
+  <g transform="translate(790 58)">
+    <rect x="0" y="0" width="346" height="226" rx="14" fill="#0e1424" stroke="#2a3350"/>
+    <circle cx="20" cy="20" r="5" fill="#f85149" fill-opacity="0.8"/>
+    <circle cx="38" cy="20" r="5" fill="#f5a524" fill-opacity="0.8"/>
+    <circle cx="56" cy="20" r="5" fill="#3fb950" fill-opacity="0.8"/>
+    <text x="326" y="25" text-anchor="end" class="mono" font-size="12" fill="#6b7891">prompt.txt</text>
+
+    <g class="mono" font-size="12" fill="#6b7891">
+      <text x="20" y="64">1</text>
+      <text x="20" y="98">2</text>
+      <text x="20" y="132">3</text>
+      <text x="20" y="166">4</text>
+      <text x="20" y="200">5</text>
+    </g>
+    <rect x="40" y="54" width="230" height="12" rx="6" fill="#3a4561"/>
+    <rect x="40" y="88" width="262" height="12" rx="6" fill="#3a4561"/>
+
+    <rect x="34" y="114" width="296" height="30" rx="8" fill="#f5a524" fill-opacity="0.14" stroke="#f5a524" stroke-width="1.5"/>
+    <rect x="44" y="123" width="124" height="12" rx="6" fill="#3a4561"/>
+    <rect x="174" y="123" width="112" height="12" rx="6" fill="#f5a524"/>
+
+    <rect x="40" y="156" width="196" height="12" rx="6" fill="#3a4561"/>
+    <rect x="40" y="190" width="244" height="12" rx="6" fill="#3a4561"/>
+  </g>
+  <g transform="translate(1020 172)">
+    <rect x="0" y="0" width="150" height="30" rx="15" fill="#1d1608" stroke="#f5a524"/>
+    <text x="75" y="20" text-anchor="middle" class="mono" font-size="13" font-weight="600" fill="#f5a524">flagged clause</text>
+  </g>
+</svg>

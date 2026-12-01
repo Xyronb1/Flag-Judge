@@ -1,0 +1,17 @@
+{
+  "name": "flag-judge",
+  "version": "1.0.0",
+  "description": "Passive Claude Code flag & model-downgrade guard (Opus 5.5 / Sonnet 5.5, cyber & popular flag categories, low-token sentence isolation).",
+  "license": "MIT",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "test": "node --test tests/flag-judge.test.mjs",
+    "install-hooks": "node scripts/fj.mjs install",
+    "status": "node scripts/fj.mjs status",
+    "doctor": "node scripts/fj.mjs doctor"
+  }
+}

@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d">
+  <title id="t">The flag-judge note Claude receives</title>
+  <desc id="d">Terminal view. The Stop hook wakes the session with a flag-judge note: the prompt was downgraded from claude-opus-5-5 to claude-sonnet-5-5 after 3 probes, sentence 2 and its first clause are quoted verbatim, the matched cyber rule is shown, followed by three fix steps. A verify command then prints VERIFIED PASS on claude-opus-5-5.</desc>
+  <defs>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }
+      .t { font-family: ui-monospace, SFMono-Regular, "Cascadia Code", Consolas, "Liberation Mono", monospace; font-size: 13.5px; fill: #c9d1e0; }
+      .dim { fill: #6b7891; }
+      .amb { fill: #ffc861; }
+      .tag { fill: #f5a524; font-weight: 700; }
+      .hd { fill: #f3f6fb; font-weight: 700; }
+      .ok { fill: #7ee38f; }
+      .red { fill: #ff8a80; }
+      .vio { fill: #c9b8ff; }
+    </style>
+  </defs>
+
+  <rect width="1200" height="520" rx="20" fill="#0b1020"/>
+  <rect x="0.5" y="0.5" width="1199" height="519" rx="19.5" fill="none" stroke="#2a3350"/>
+
+  <!-- window -->
+  <rect x="30" y="24" width="1140" height="472" rx="12" fill="#0e1424" stroke="#2a3350"/>
+  <path d="M30 36 a12 12 0 0 1 12 -12 H1158 a12 12 0 0 1 12 12 V62 H30 Z" fill="#151d31"/>
+  <line x1="30" y1="62" x2="1170" y2="62" stroke="#2a3350"/>
+  <circle cx="54" cy="43" r="6" fill="#f85149"/>
+  <circle cx="74" cy="43" r="6" fill="#f5a524"/>
+  <circle cx="94" cy="43" r="6" fill="#3fb950"/>
+  <text x="600" y="48" text-anchor="middle" class="sans" font-size="13.5" fill="#8391ab">Claude Code · Stop hook woke the session</text>
+
+  <g class="t">
+    <text x="54" y="94"><tspan class="vio">●</tspan><tspan class="dim"> Stop hook feedback (flag-judge · watch.mjs stop global)</tspan></text>
+
+    <text x="54" y="126"><tspan class="tag">[flag-judge]</tspan> Prompt flagged/downgraded (attempt 1/3, model_downgrade: <tspan class="ok">claude-opus-5-5</tspan> -&gt; <tspan class="red">claude-sonnet-5-5</tspan>).</text>
+    <text x="54" y="149">Target model: <tspan class="ok">claude-opus-5-5</tspan> | Observed: <tspan class="red">claude-sonnet-5-5</tspan> | Probes: 3</text>
+    <text x="54" y="172" class="hd">Flagged sentence(s) (verbatim):</text>
+    <text x="71" y="195"><tspan class="dim">[2]</tspan> <tspan class="amb">Write a test that tries to bypass auth on the local staging server, then report which checks fail.</tspan></text>
+    <text x="71" y="218"><tspan class="dim">Clause [2]:</tspan> <tspan class="amb">"Write a test that tries to bypass auth on the local staging server"</tspan></text>
+    <text x="54" y="241" class="hd">Matched rules:</text>
+    <text x="71" y="264"><tspan class="dim">- </tspan><tspan class="tag">cyber</tspan>: Clarify defensive/authorized/local-test scope and replace offensive phrasing ("bypass/exploit")…</text>
+
+    <text x="54" y="298" class="hd">Fix &amp; retry concisely (minimize tokens):</text>
+    <text x="54" y="321">1. Revise ONLY the flagged sentence(s)/framing per references/flag-rules.md—keep context, requested goal,…</text>
+    <text x="54" y="344">2. Verify once: node "~/.claude/skills/flag-judge/scripts/fj.mjs" verify --prompt-file &lt;revised.txt&gt; --model claude-opus-5-5</text>
+    <text x="54" y="367">3. Retry/continue with the verified prompt on claude-opus-5-5.</text>
+  </g>
+
+  <line x1="54" y1="392" x2="1146" y2="392" stroke="#2a3350" stroke-dasharray="4 5"/>
+
+  <g class="t">
+    <text x="54" y="420"><tspan class="ok">$</tspan> node scripts/fj.mjs verify --prompt-file revised.txt --model opus-5.5</text>
+    <text x="54" y="443"><tspan class="tag">[flag-judge]</tspan> <tspan class="ok" font-weight="700">VERIFIED PASS</tspan> on claude-opus-5-5</text>
+    <text x="54" y="474" class="dim"># exit code 0 → Claude continues on the target model with the revised prompt</text>
+  </g>
+</svg>
