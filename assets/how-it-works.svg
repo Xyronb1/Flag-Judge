@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 650" width="1200" height="650" role="img" aria-labelledby="t d">
-  <title id="t">How flag-judge works</title>
+  <title id="t">How Flag Judge works</title>
   <desc id="d">Four stages. Record: the UserPromptSubmit hook saves the prompt. Detect: the async Stop hook checks the finished turn for a model downgrade, a refusal or an API error at zero token cost; clean turns exit silently. Isolate: low-token headless probes narrow the trigger down to a sentence and clause. Wake and fix: the hook exits with code 2, Claude receives a flag-judge note, rewrites only the flagged part, verifies it in one probe and retries on the target model.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">

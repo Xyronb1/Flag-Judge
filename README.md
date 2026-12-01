@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="flag-judge: a passive flag and model-downgrade guard for Claude Code" width="100%">
+  <img src="assets/banner.svg" alt="Flag Judge: a passive flag and model-downgrade guard for Claude Code" width="100%">
 </p>
 
 <p align="center">
@@ -25,11 +25,11 @@
 
 ---
 
-## Why flag-judge?
+## Why Flag Judge?
 
 Long prompts sometimes go wrong without saying why. A session that should run on **Claude Opus 5.5** quietly finishes on a smaller model, or a turn ends in a policy refusal. All you see is the result. In a 40-line prompt, finding the one sentence that caused it means guessing, and every guess costs tokens and context.
 
-**flag-judge** runs in the background through Claude Code hooks. It checks every finished turn locally and costs nothing while turns are clean. When it sees a downgrade or a refusal, it reruns the prompt as a few tiny headless probes, finds the **exact sentence and clause** behind it, and hands Claude a short note: what was flagged, which rule applies, and how to verify a fix.
+**Flag Judge** runs in the background through Claude Code hooks. It checks every finished turn locally and costs nothing while turns are clean. When it sees a downgrade or a refusal, it reruns the prompt as a few tiny headless probes, finds the **exact sentence and clause** behind it, and hands Claude a short note: what was flagged, which rule applies, and how to verify a fix.
 
 | | |
 |---|---|
@@ -41,7 +41,7 @@ Long prompts sometimes go wrong without saying why. A session that should run on
 | **Zero dependencies** | Plain Node.js 18+ standard library. No `npm install`. |
 
 > [!NOTE]
-> flag-judge exists for **false positives**: legitimate work that was worded ambiguously. It never encodes, obfuscates or role-plays around real safety rules. See [Responsible use](#responsible-use).
+> Flag Judge exists for **false positives**: legitimate work that was worded ambiguously. It never encodes, obfuscates or role-plays around real safety rules. See [Responsible use](#responsible-use).
 
 ---
 
@@ -64,7 +64,7 @@ Long prompts sometimes go wrong without saying why. A session that should run on
 | `policy_refusal` | Refusal phrases in the reply (English and Turkish), such as *"I can't help with…"* or *"against my usage policies"*. | A turn that ends in a decline |
 | error turn | An API error message recorded in the transcript. | A flag or content-filter error |
 
-The target model is `auto` by default: flag-judge follows the first clean model your session used, or `model` in `~/.claude/settings.json`. You can pin it with [`set target-model`](#configuration).
+The target model is `auto` by default: Flag Judge follows the first clean model your session used, or `model` in `~/.claude/settings.json`. You can pin it with [`set target-model`](#configuration).
 
 ### Pinpointing the trigger
 
@@ -86,7 +86,7 @@ claude -p --safe-mode --no-session-persistence --tools "" --max-turns 1 \
        --effort low --output-format json --append-system-prompt "Reply OK."
 ```
 
-The model that answered is read from `modelUsage` in the JSON output. Probes run with `FLAG_JUDGE_CHILD=1`, so they never trigger flag-judge's own hooks. Login, rate-limit and quota errors are reported as infrastructure problems, not as flags.
+The model that answered is read from `modelUsage` in the JSON output. Probes run with `FLAG_JUDGE_CHILD=1`, so they never trigger Flag Judge's own hooks. Login, rate-limit and quota errors are reported as infrastructure problems, not as flags.
 
 ### What Claude sees
 
@@ -126,8 +126,8 @@ The full rulebook Claude follows lives in [`references/flag-rules.md`](reference
 ### Windows: one command
 
 ```powershell
-git clone https://github.com/Xyronb1/flag-judge.git
-cd flag-judge
+git clone https://github.com/Xyronb1/Flag-Judge.git
+cd Flag-Judge
 .\install.ps1
 ```
 
@@ -136,7 +136,7 @@ cd flag-judge
 ### Manual install (any OS)
 
 ```bash
-git clone https://github.com/Xyronb1/flag-judge.git ~/.claude/skills/flag-judge
+git clone https://github.com/Xyronb1/Flag-Judge.git ~/.claude/skills/flag-judge
 cd ~/.claude/skills/flag-judge
 node scripts/fj.mjs install
 node scripts/fj.mjs doctor
@@ -145,7 +145,7 @@ node scripts/fj.mjs doctor
 ### What `install` changes
 
 - Adds one `UserPromptSubmit` hook and one `Stop` hook (`async`, `asyncRewake`) to `~/.claude/settings.json`.
-- Keeps every hook you already have. Re-running `install` replaces only flag-judge's own entries.
+- Keeps every hook you already have. Re-running `install` replaces only Flag Judge's own entries.
 - Saves a one-time backup of your settings as `settings.json.fj-backup` before the first change.
 - Keeps its state (config, per-session files, `log.jsonl`) under `~/.flag-judge/`, out of your projects.
 
@@ -159,7 +159,7 @@ node ~/.claude/skills/flag-judge/scripts/fj.mjs uninstall
 
 ## Usage
 
-Once installed, there is nothing to run: flag-judge watches every turn on its own. The CLI is there to inspect it, test prompts by hand or change settings. Inside Claude Code you can also invoke the skill as `/flag-judge status`, `/flag-judge check`, and so on.
+Once installed, there is nothing to run: Flag Judge watches every turn on its own. The CLI is there to inspect it, test prompts by hand or change settings. Inside Claude Code you can also invoke the skill as `/flag-judge status`, `/flag-judge check`, and so on.
 
 | Command | What it does |
 |---|---|
@@ -167,7 +167,7 @@ Once installed, there is nothing to run: flag-judge watches every turn on its ow
 | `fj.mjs check --prompt-file <f> [--model <m>] [--json]` | Finds the exact sentence(s) and category that get a prompt flagged. |
 | `fj.mjs verify --prompt-file <f> [--model <m>] [--json]` | Checks a revised prompt with a single low-cost probe. |
 | `fj.mjs set <key> <value> [--global]` | Changes `target-model`, `max-probes`, `max-retries` or `timeout-s`. |
-| `fj.mjs on` / `off [--global]` | Pauses or resumes flag-judge without removing the hooks. |
+| `fj.mjs on` / `off [--global]` | Pauses or resumes Flag Judge without removing the hooks. |
 | `fj.mjs doctor` | Checks the Claude CLI, the hooks and the current state. |
 | `fj.mjs install` / `uninstall` | Adds or removes the global hooks. |
 
@@ -192,7 +192,7 @@ node scripts/fj.mjs verify --prompt-file revised.txt --model opus-5.5
 | `enabled` | `true` | The skill is passive, so it is on from installation. |
 | `target_model` | `auto` | `auto` follows the session's clean model, or `settings.json`. You can also set `opus-5.5`, `sonnet-5.5`, `claude-opus-5-5`, `claude-sonnet-5-5` or any `claude-*` id. |
 | `max_probes` | `8` | Hard cap on probes per diagnosis. |
-| `max_retries` | `3` | Wake-ups per prompt before flag-judge stops interrupting. |
+| `max_retries` | `3` | Wake-ups per prompt before Flag Judge stops interrupting. |
 | `timeout_s` | `45` | Timeout for each probe, in seconds. |
 
 ```bash
@@ -208,7 +208,7 @@ node scripts/fj.mjs set max-probes 6 --global
 
 ## Responsible use
 
-flag-judge is a **debugging aid for false positives**, not a way around safety systems.
+Flag Judge is a **debugging aid for false positives**, not a way around safety systems.
 
 - It finds *which* wording caused a flag, so you can state what the task actually is: an authorized test, a local fixture, a fictional scene.
 - The rules tell Claude to **never** encode, obfuscate, split up or role-play around a real policy boundary.
@@ -220,7 +220,7 @@ flag-judge is a **debugging aid for false positives**, not a way around safety s
 ## Project structure
 
 ```text
-flag-judge/
+Flag-Judge/
 ├── SKILL.md                 # Skill manifest and instructions Claude follows
 ├── LICENSE                  # MIT
 ├── install.ps1              # Windows one-command installer
@@ -259,7 +259,7 @@ No. Clean turns are checked entirely on your machine. Tokens are spent only afte
 <details>
 <summary><b>Why does the probe prompt say "Reply OK."?</b></summary>
 
-flag-judge doesn't need a useful answer from the probe. It only needs to know which model answered and whether the request was refused. Asking for a two-letter reply keeps each probe as small as possible.
+Flag Judge doesn't need a useful answer from the probe. It only needs to know which model answered and whether the request was refused. Asking for a two-letter reply keeps each probe as small as possible.
 </details>
 
 <details>

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="t d">
-  <title id="t">flag-judge</title>
+  <title id="t">Flag Judge</title>
   <desc id="d">Passive flag and model-downgrade guard for Claude Code. Zero tokens on clean turns, pinpoints the exact flagged sentence with a few low-token probes.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
@@ -31,7 +31,7 @@
     <path d="M24 15 H46 L40 24 L46 33 H24 Z" fill="#f5a524"/>
   </g>
 
-  <text x="148" y="117" class="sans" font-size="54" font-weight="700" fill="#f3f6fb" letter-spacing="-1">flag-judge</text>
+  <text x="148" y="117" class="sans" font-size="54" font-weight="700" fill="#f3f6fb" letter-spacing="-1">Flag Judge</text>
 
   <text x="64" y="186" class="sans" font-size="26" font-weight="600" fill="#e6ebf5">Find the exact sentence that got your prompt flagged.</text>
   <text x="64" y="222" class="sans" font-size="19" fill="#9aa6bd">A passive guard for Claude Code that catches model downgrades and</text>

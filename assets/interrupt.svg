@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 520" width="1200" height="520" role="img" aria-labelledby="t d">
-  <title id="t">The flag-judge note Claude receives</title>
+  <title id="t">The Flag Judge note Claude receives</title>
   <desc id="d">Terminal view. The Stop hook wakes the session with a flag-judge note: the prompt was downgraded from claude-opus-5-5 to claude-sonnet-5-5 after 3 probes, sentence 2 and its first clause are quoted verbatim, the matched cyber rule is shown, followed by three fix steps. A verify command then prints VERIFIED PASS on claude-opus-5-5.</desc>
   <defs>
     <style>

@@ -10,7 +10,7 @@ argument-hint: "[status|check|verify|on|off|set <key> <value>]"
 allowed-tools: Bash(node ${CLAUDE_SKILL_DIR}/scripts/fj.mjs *)
 ---
 
-# flag-judge
+# Flag Judge
 
 A passive flag and model-downgrade guard for Claude (`claude-opus-5-5` / `claude-sonnet-5-5`) that is **on automatically from the moment it is installed**.
 
