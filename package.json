@@ -2,7 +2,7 @@
   "name": "flag-judge",
   "version": "1.0.0",
   "description": "Passive Claude Code flag & model-downgrade guard (Opus 5.5 / Sonnet 5.5, cyber & popular flag categories, low-token sentence isolation).",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "type": "module",
   "private": true,
   "engines": {

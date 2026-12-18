@@ -8,7 +8,7 @@
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-8b5cf6?style=flat-square">
   <img alt="Tests" src="https://img.shields.io/badge/tests-6%20passing-2ea043?style=flat-square">
   <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-58a6ff?style=flat-square">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-f5a524?style=flat-square"></a>
+  <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-f5a524?style=flat-square"></a>
 </p>
 
 <p align="center">
@@ -222,7 +222,7 @@ Flag Judge is a **debugging aid for false positives**, not a way around safety s
 ```text
 Flag-Judge/
 ├── SKILL.md                 # Skill manifest and instructions Claude follows
-├── LICENSE                  # MIT
+├── LICENSE                  # Apache-2.0
 ├── install.ps1              # Windows one-command installer
 ├── package.json             # npm scripts (test, install-hooks, status, doctor)
 ├── references/
@@ -284,4 +284,4 @@ No, and it is built not to try. It helps with requests that were refused because
 
 ## License
 
-Released under the [MIT License](LICENSE). Copyright (c) 2026 Xyron.
+Released under the [Apache License 2.0](LICENSE). Copyright (c) 2026 Xyron.
