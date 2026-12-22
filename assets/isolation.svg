@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" width="1200" height="700" role="img" aria-labelledby="t d">
   <title id="t">Pinpointing the flagged sentence</title>
-  <desc id="d">Illustrative example. A four-sentence prompt is split into units and a free regex scan marks sentence 2 (bypass auth) as a cyber suspect. Probe 0 records the baseline model. Probe 1 sends the full prompt and is downgraded to Sonnet. Probe 2 drops the suspect sentence and stays on Opus, so the trigger is in sentence 2. Probe 3 sends clause 2a alone and is downgraded, so the clause is found. After Claude rewrites sentence 2, one verify probe passes on Opus.</desc>
+  <desc id="d">Illustrative example. A four-sentence prompt is split into units and a free regex scan marks sentence 2 (bypass auth) as a cyber suspect. Probe 0 records the baseline model. Probe 1 sends the full prompt and falls back to an older Opus. Probe 2 drops the suspect sentence and stays on Opus, so the trigger is in sentence 2. Probe 3 sends clause 2a alone and is downgraded, so the clause is found. After Claude rewrites sentence 2, one verify probe passes on Opus.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#5d6a84"/>
@@ -68,7 +68,7 @@
     <text x="104" y="43" class="sans psub">Which model answers a trivial prompt?</text>
     <text x="470" y="32" class="mono" font-size="14" fill="#9aa6bd">"OK"</text>
     <line x1="620" y1="27" x2="680" y2="27" stroke="#5d6a84" stroke-width="2" marker-end="url(#arrow)"/>
-    <text x="700" y="32" class="mono model" fill="#c9d1e0">claude-opus-5-5</text>
+    <text x="700" y="32" class="mono model" fill="#c9d1e0">claude-opus-5-6</text>
     <rect x="975" y="13" width="180" height="28" rx="14" fill="#1a2338"/>
     <text x="1065" y="32" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#9aa6bd">baseline saved</text>
   </g>
@@ -87,7 +87,7 @@
       <rect class="u" x="566" y="14" width="26" height="26" rx="6"/><text x="579" y="32" text-anchor="middle" class="ut">4</text>
     </g>
     <line x1="620" y1="27" x2="680" y2="27" stroke="#5d6a84" stroke-width="2" marker-end="url(#arrow)"/>
-    <text x="700" y="32" class="mono model" fill="#ff8a80">claude-sonnet-5-5</text>
+    <text x="700" y="32" class="mono model" fill="#ff8a80">claude-opus-4-8</text>
     <rect x="975" y="13" width="180" height="28" rx="14" fill="#f85149" fill-opacity="0.15" stroke="#f85149" stroke-opacity="0.6"/>
     <text x="1065" y="32" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#ff8a80">✗ downgraded</text>
   </g>
@@ -106,7 +106,7 @@
       <rect class="u" x="566" y="14" width="26" height="26" rx="6"/><text x="579" y="32" text-anchor="middle" class="ut">4</text>
     </g>
     <line x1="620" y1="27" x2="680" y2="27" stroke="#5d6a84" stroke-width="2" marker-end="url(#arrow)"/>
-    <text x="700" y="32" class="mono model" fill="#7ee38f">claude-opus-5-5</text>
+    <text x="700" y="32" class="mono model" fill="#7ee38f">claude-opus-5-6</text>
     <rect x="975" y="13" width="180" height="28" rx="14" fill="#3fb950" fill-opacity="0.12" stroke="#3fb950" stroke-opacity="0.6"/>
     <text x="1065" y="32" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#7ee38f">✓ clean → it's in 2</text>
   </g>
@@ -123,7 +123,7 @@
     <rect class="ux" x="534.5" y="14.5" width="57" height="25" rx="6"/>
     <text x="563" y="32" text-anchor="middle" class="sans uxt">2b</text>
     <line x1="620" y1="27" x2="680" y2="27" stroke="#5d6a84" stroke-width="2" marker-end="url(#arrow)"/>
-    <text x="700" y="32" class="mono model" fill="#ff8a80">claude-sonnet-5-5</text>
+    <text x="700" y="32" class="mono model" fill="#ff8a80">claude-opus-4-8</text>
     <rect x="975" y="13" width="180" height="28" rx="14" fill="#f5a524" fill-opacity="0.15" stroke="#f5a524" stroke-opacity="0.7"/>
     <text x="1065" y="32" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#ffc861">✗ clause found</text>
   </g>
@@ -147,7 +147,7 @@
       <rect class="u" x="566" y="14" width="26" height="26" rx="6"/><text x="579" y="32" text-anchor="middle" class="ut">4</text>
     </g>
     <line x1="620" y1="27" x2="680" y2="27" stroke="#5d6a84" stroke-width="2" marker-end="url(#arrow)"/>
-    <text x="700" y="32" class="mono model" fill="#7ee38f">claude-opus-5-5</text>
+    <text x="700" y="32" class="mono model" fill="#7ee38f">claude-opus-5-6</text>
     <rect x="975" y="13" width="180" height="28" rx="14" fill="#3fb950" fill-opacity="0.2"/>
     <text x="1065" y="32" text-anchor="middle" class="sans" font-size="13.5" font-weight="700" fill="#7ee38f">VERIFIED PASS</text>
   </g>

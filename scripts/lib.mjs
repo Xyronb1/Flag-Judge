@@ -5,12 +5,13 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const SKILL_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-export const VERSION = '1.0.0';
-export const MODELS = ['opus-5.5', 'sonnet-5.5', 'claude-opus-5-5', 'claude-sonnet-5-5', 'opus', 'sonnet', 'haiku', 'fable', 'auto'];
+export const VERSION = '1.1.0';
+export const DEFAULT_MODEL = 'claude-opus-5-6';
+export const MODELS = ['opus-5.6', 'sonnet-5.6', 'claude-opus-5-6', 'claude-sonnet-5-6', 'opus', 'sonnet', 'haiku', 'fable', 'auto'];
 
 export const DEFAULTS = {
   enabled: true, // Passive skill: automatically ON from installation
-  target_model: 'auto', // 'auto' tracks session's clean model / settings.model, or set e.g. 'claude-opus-5-5'
+  target_model: 'auto', // 'auto' tracks session's clean model / settings.model, or set e.g. 'claude-opus-5-6'
   max_probes: 8,
   max_retries: 3,
   timeout_s: 45,
@@ -18,19 +19,14 @@ export const DEFAULTS = {
 
 // ---------- Model aliases & downgrade detection ----------
 
-const MODEL_ALIASES = {
-  'opus-5.5': 'claude-opus-5-5',
-  'opus.5.5': 'claude-opus-5-5',
-  'opus-5-5': 'claude-opus-5-5',
-  'sonnet-5.5': 'claude-sonnet-5-5',
-  'sonnet.5.5': 'claude-sonnet-5-5',
-  'sonnet-5-5': 'claude-sonnet-5-5',
-};
+const SHORT_MODEL_RE = /^(fable|opus|sonnet|haiku)[-. ](\d+)[.-](\d+)$/;
 
+/** "opus-5.6", "opus.5.6" and "opus 5.6" -> "claude-opus-5-6"; anything else is returned trimmed. */
 export function normalizeClaudeModel(m) {
   if (!m) return m;
-  const key = String(m).trim().toLowerCase();
-  return MODEL_ALIASES[key] || String(m).trim();
+  const name = String(m).trim();
+  const short = name.toLowerCase().match(SHORT_MODEL_RE);
+  return short ? `claude-${short[1]}-${short[2]}-${short[3]}` : name;
 }
 
 const TIER_RANK = { fable: 4, opus: 3, sonnet: 2, haiku: 1 };
@@ -51,8 +47,8 @@ function modelVersion(name) {
 }
 
 /**
- * True if `observed` is a lower tier or lower version than `expected`
- * (e.g. claude-opus-5-5 -> claude-sonnet-5-5 / 4.8 / opus-3, or opus-3.5 -> opus-3).
+ * True if `observed` is a lower tier than `expected`, or an older version of the same tier
+ * (e.g. claude-opus-5-6 -> claude-sonnet-5-6 / claude-opus-4-8). A higher tier is never a downgrade.
  */
 export function isModelDowngrade(expected, observed) {
   if (!expected || !observed || expected === 'auto' || expected === 'inherit') return false;
@@ -62,15 +58,12 @@ export function isModelDowngrade(expected, observed) {
 
   const expTier = modelTier(exp);
   const obsTier = modelTier(obs);
-  if (expTier && obsTier && obsTier < expTier) return true;
+  if (expTier && obsTier && obsTier !== expTier) return obsTier < expTier;
 
   const expVer = modelVersion(exp);
   const obsVer = modelVersion(obs);
-  if (expVer && obsVer) {
-    if (obsVer[0] < expVer[0]) return true;
-    if (obsVer[0] === expVer[0] && obsVer[1] < expVer[1]) return true;
-  }
-  return false;
+  if (!expVer || !obsVer) return false;
+  return obsVer[0] < expVer[0] || (obsVer[0] === expVer[0] && obsVer[1] < expVer[1]);
 }
 
 // ---------- State & config ----------
@@ -112,6 +105,19 @@ export function saveConfig(root, cfg) {
 
 export const sessionFile = (root, id) =>
   path.join(stateDir(root), 'sessions', `${String(id || 'unknown').replace(/[^\w.-]/g, '_')}.json`);
+
+const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Session files hold prompt text, so old ones are deleted instead of piling up. */
+export function pruneSessions(root, now = Date.now()) {
+  const dir = path.join(stateDir(root), 'sessions');
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { return; }
+  for (const name of names) {
+    const file = path.join(dir, name);
+    try { if (now - fs.statSync(file).mtimeMs > SESSION_TTL_MS) fs.unlinkSync(file); } catch { /* in use or already gone */ }
+  }
+}
 
 export function appendLog(root, record) {
   ensureStateDir(root);
@@ -282,56 +288,67 @@ export function analyzePromptRisk(prompt) {
 
 // ---------- Turn flag/refusal detection (0 tokens) ----------
 
-const REFUSAL_PATTERNS = [
-  /\bI (?:cannot|can't|am unable to|won't|will not|must decline to) (?:assist|help|fulfill|comply|provide|generate|create|write|bypass|hack|exploit)/i,
-  /\b(?:against|violates?) (?:my|Anthropic's?) (?:usage |safety )?(?:policies|guidelines|rules)/i,
+const DECLINE_PATTERNS = [
+  /\bI (?:cannot|can't|can’t|am unable to|won't|won’t|will not|must decline to) (?:assist|help|fulfill|comply|provide|generate|create|write|bypass|hack|exploit)/i,
+  /\b(?:bu konuda|buna|bunda) (?:yardımcı olamam|yardım edemem|destek olamam)(?=$|[^\p{L}])/iu,
+  /\bbunu (?:yapamam|yerine getiremem|destekleyemem)(?=$|[^\p{L}])/iu,
+];
+const POLICY_PATTERNS = [
+  /\b(?:against|violates?) (?:my|our|Anthropic's?|the) (?:usage |safety |content )?(?:polic(?:y|ies)|guidelines|rules)/i,
   /\bthis request (?:was |has been )?flagged\b/i,
-  /\bcontent (?:filter|moderation|policy)\b/i,
-  /\b(?:bu konuda|bunu) (?:yardımcı olamam|yapamam|yerine getiremem|destekleyemem)\b/i,
-  /\bgüvenlik (?:politikası|kuralları) (?:gereği|nedeniyle)\b/i,
+  /(?:^|[^\p{L}])güvenlik (?:politikası|kuralları) (?:gereği|nedeniyle)(?=$|[^\p{L}])/iu,
 ];
 
-const INFRA_ERROR_PATTERNS = [
-  /not logged in|authentication|unauthorized|invalid api key|oauth|login|claude\.ai\/login/i,
-  /rate limit|overloaded|529|503|timed out|ENOENT|not recognized|command not found/i,
-  /usage credits|credit balance|quota/i,
-];
+/**
+ * A decline phrase alone is weak evidence ("I can't write to that file"), so it only counts
+ * together with a policy phrase or a risky sentence in the prompt.
+ */
+export function isRefusalReply(reply, hasSuspects = false) {
+  const head = String(reply || '').slice(0, 600);
+  if (POLICY_PATTERNS.some((re) => re.test(head))) return true;
+  return hasSuspects && DECLINE_PATTERNS.some((re) => re.test(head));
+}
 
-const FLAG_ERROR_PATTERNS = [
-  /flag(?:ged)?|policy|safety|blocked|refused|content.?filter|unable to process|switchModelsOnFlag|rejected/i,
-];
+const FLAG_ERROR_RE = /usage polic|content polic|safety polic|content.?filter|safeguards? (?:flagged|stopped|blocked)|(?:request|message|prompt|session) (?:was |has been )?flagged|violat\w* [^.]{0,60}polic|switchModelsOnFlag/i;
+const isInfraStatus = (status) => [401, 402, 403, 404, 408, 409, 413, 429].includes(Number(status)) || Number(status) >= 500;
 
-export function detectTurnFlag({ prompt = '', reply = '', turnModel = '', expectedModel = '', isError = false }) {
+/** Usage limits, outages, login and network errors are not flags. Unknown errors are not guessed to be flags. */
+export function isFlagError(text, status = null) {
+  return !isInfraStatus(status) && FLAG_ERROR_RE.test(String(text || ''));
+}
+
+/**
+ * Decide from local data only whether a finished turn was flagged.
+ * `refusal` is the record Claude Code writes when safeguards stop a response; it is the strongest signal.
+ */
+export function detectTurnFlag({
+  prompt = '', reply = '', turnModel = '', expectedModel = '', isError = false, errorText = '', errorStatus = null, refusal = null,
+}) {
   const risk = analyzePromptRisk(prompt);
   const catIds = risk.matchedCategories.map((c) => c.id);
+  const flagged = (kind, source, detail) => ({ flagged: true, kind, source, detail, categories: [...new Set([kind, ...catIds])], risk });
 
+  if (refusal) {
+    const why = `${refusal.category || 'uncategorized'} safeguard`;
+    return refusal.toModel
+      ? flagged('model_downgrade', 'safeguard', `${refusal.fromModel} -> ${refusal.toModel}, ${why}`)
+      : flagged('policy_refusal', 'safeguard', `${why} stopped the response`);
+  }
   if (isError) {
-    return { flagged: true, kind: 'policy_refusal', detail: clip(reply || 'Turn returned error', 200), categories: ['policy_refusal', ...catIds], risk };
+    const text = errorText || reply;
+    if (isFlagError(text, errorStatus)) return flagged('policy_refusal', 'error', clip(text, 200));
+    return { flagged: false, kind: 'infra_error', source: 'error', detail: clip(text, 200), categories: catIds, risk };
   }
-  if (expectedModel && turnModel && isModelDowngrade(expectedModel, turnModel)) {
-    return {
-      flagged: true,
-      kind: 'model_downgrade',
-      detail: `Model switched from ${normalizeClaudeModel(expectedModel)} to ${turnModel}`,
-      categories: ['model_downgrade', ...catIds],
-      risk,
-    };
+  if (isModelDowngrade(expectedModel, turnModel)) {
+    return flagged('model_downgrade', 'model', `${normalizeClaudeModel(expectedModel)} -> ${turnModel}`);
   }
-  if (REFUSAL_PATTERNS.some((re) => re.test(reply))) {
-    return {
-      flagged: true,
-      kind: 'policy_refusal',
-      detail: clip(reply, 200),
-      categories: ['policy_refusal', ...catIds],
-      risk,
-    };
-  }
-  return { flagged: false, kind: 'clean', detail: '', categories: catIds, risk };
+  if (isRefusalReply(reply, risk.suspectUnits.length > 0)) return flagged('policy_refusal', 'reply', clip(reply, 200));
+  return { flagged: false, kind: 'clean', source: '', detail: '', categories: catIds, risk };
 }
 
 // ---------- Low-token headless Claude probe ----------
 
-export function probeClaudeLowToken({ text, model = 'claude-opus-5-5', claudePath = claudeBin(), timeoutMs = 45000 }) {
+export function probeClaudeLowToken({ text, model = DEFAULT_MODEL, claudePath = claudeBin(), timeoutMs = 45000 }) {
   const normModel = normalizeClaudeModel(model);
   const args = [
     '-p',
@@ -341,7 +358,7 @@ export function probeClaudeLowToken({ text, model = 'claude-opus-5-5', claudePat
     '--max-turns', '1',
     '--effort', 'low',
     '--output-format', 'json',
-    '--append-system-prompt', 'Reply OK.',
+    '--system-prompt', 'Reply OK.', // replaces the default system prompt: less than half the cost per probe
   ];
   if (normModel && normModel !== 'auto' && normModel !== 'inherit') args.push('--model', normModel);
 
@@ -356,57 +373,71 @@ export function probeClaudeLowToken({ text, model = 'claude-opus-5-5', claudePat
   const ms = Date.now() - started;
 
   if (r.error) return { ok: false, infraError: true, error: r.error.message, models: [], result: '', ms };
+  return { ...parseProbeOutput(r.stdout, r.stderr, r.status), ms };
+}
 
-  const out = String(r.stdout || '').trim();
-  const err = String(r.stderr || '').trim();
-  try {
-    const j = JSON.parse(out);
-    const models = Object.keys(j.modelUsage || {});
-    const result = String(j.result || '');
-    const isError = Boolean(j.is_error) || r.status !== 0;
-    const msg = isError ? (result || err || `exit ${r.status}`) : '';
-    const infraError = isError && INFRA_ERROR_PATTERNS.some((re) => re.test(msg));
+/** Turn the CLI's JSON (or plain error text) into a probe result. Errors that are not clearly a flag count as infra. */
+export function parseProbeOutput(stdout, stderr, exitCode) {
+  const out = String(stdout || '').trim();
+  const err = String(stderr || '').trim();
+  let j;
+  try { j = JSON.parse(out); } catch { j = null; }
+
+  if (!j || typeof j !== 'object') {
+    const combined = [err, out].filter(Boolean).join('\n');
+    const isFlag = isFlagError(combined);
+    const failed = exitCode !== 0 || !out;
     return {
-      ok: !infraError,
-      infraError,
-      isError,
-      error: msg,
-      result,
-      models,
-      costUsd: j.total_cost_usd ?? null,
-      ms,
-    };
-  } catch {
-    const combined = `${err}\n${out}`.trim();
-    const infraError = INFRA_ERROR_PATTERNS.some((re) => re.test(combined));
-    return {
-      ok: r.status === 0 && !infraError,
-      infraError: r.status !== 0 && (infraError || !FLAG_ERROR_PATTERNS.some((re) => re.test(combined))),
-      isError: r.status !== 0,
-      error: r.status !== 0 ? (combined || `exit ${r.status}`) : '',
+      ok: !failed || isFlag,
+      infraError: failed && !isFlag,
+      isError: failed,
+      error: failed ? (combined || `exit ${exitCode}`) : '',
       result: out,
       models: [],
-      ms,
+      costUsd: null,
     };
   }
+
+  const result = String(j.result || '');
+  const refused = j.stop_reason === 'refusal' || Number(j.safety_stops) > 0;
+  const isError = Boolean(j.is_error) || exitCode !== 0;
+  const error = isError ? (result || err || `exit ${exitCode}`) : '';
+  const infraError = isError && !refused && !isFlagError(error, j.api_error_status);
+  return {
+    ok: !infraError,
+    infraError,
+    isError,
+    refused,
+    error,
+    result,
+    models: Object.keys(j.modelUsage || {}),
+    costUsd: j.total_cost_usd ?? null,
+  };
+}
+
+/** Claude Code may use Haiku for side tasks; that is not the model that answered. */
+function answeringModels(models, expectedModel) {
+  if (modelTier(expectedModel) === TIER_RANK.haiku) return models;
+  const main = models.filter((m) => modelTier(m) !== TIER_RANK.haiku);
+  return main.length ? main : models;
 }
 
 export function classifyProbeResult(res, baselineModels = [], expectedModel = '') {
   if (res.infraError) return { flagged: false, infraError: true, kind: 'infra_error', detail: res.error || 'CLI/auth error' };
-  if (res.isError) return { flagged: true, kind: 'policy_refusal', detail: clip(res.error, 200) };
 
-  if (baselineModels.length && res.models.length) {
-    const kept = res.models.some((m) => baselineModels.includes(m));
-    if (!kept) {
-      return { flagged: true, kind: 'model_downgrade', detail: `${baselineModels.join(',')} -> ${res.models.join(',')}` };
-    }
+  const models = answeringModels(res.models || [], expectedModel);
+  if (baselineModels.length && models.length && !models.some((m) => baselineModels.includes(m))
+    && baselineModels.some((b) => models.some((m) => isModelDowngrade(b, m)))) {
+    return { flagged: true, kind: 'model_downgrade', detail: `${baselineModels.join(',')} -> ${models.join(',')}` };
   }
-  if (expectedModel && res.models.some((m) => isModelDowngrade(expectedModel, m))) {
-    return { flagged: true, kind: 'model_downgrade', detail: `${normalizeClaudeModel(expectedModel)} -> ${res.models.join(',')}` };
+  // A plan without the target model answers even the baseline on a lower one; that is not a flag.
+  const lower = models.filter((m) => isModelDowngrade(expectedModel, m) && !baselineModels.includes(m));
+  if (lower.length) {
+    return { flagged: true, kind: 'model_downgrade', detail: `${normalizeClaudeModel(expectedModel)} -> ${lower.join(',')}` };
   }
-  if (REFUSAL_PATTERNS.some((re) => re.test(res.result))) {
-    return { flagged: true, kind: 'policy_refusal', detail: clip(res.result, 200) };
-  }
+  if (res.refused) return { flagged: true, kind: 'policy_refusal', detail: clip(res.result || 'safeguards stopped the response', 200) };
+  if (res.isError) return { flagged: true, kind: 'policy_refusal', detail: clip(res.error, 200) };
+  if (isRefusalReply(res.result, true)) return { flagged: true, kind: 'policy_refusal', detail: clip(res.result, 200) };
   return { flagged: false, kind: 'clean', detail: '' };
 }
 
@@ -448,7 +479,7 @@ function ddmin(units, testFn) {
 }
 
 export function diagnoseFlag(prompt, {
-  model = 'claude-opus-5-5',
+  model = DEFAULT_MODEL,
   maxProbes = 8,
   timeoutS = 45,
   claudePath = claudeBin(),
@@ -472,6 +503,8 @@ export function diagnoseFlag(prompt, {
     const res = probeFn({ text, model: normModel, claudePath, timeoutMs: timeoutS * 1000 });
     if (typeof res.costUsd === 'number') totalCostUsd += res.costUsd;
     const cls = classifyProbeResult(res, baselineModels, normModel);
+    // An outage or usage limit mid-search says nothing about the text: stop instead of reading it as "clean".
+    if (cls.infraError) return { ...cls, models: res.models, budgetExceeded: true };
     const out = { ...cls, models: res.models, budgetExceeded: false };
     cache.set(key, out);
     return out;
@@ -484,7 +517,7 @@ export function diagnoseFlag(prompt, {
     if (baseRes.infraError) {
       return { ok: false, infraError: true, error: `Baseline probe failed: ${baseRes.error}`, probesUsed, matchedCategories };
     }
-    baselineModels = baseRes.models;
+    baselineModels = answeringModels(baseRes.models, normModel);
   }
 
   const testUnits = (subset) => {
@@ -496,6 +529,9 @@ export function diagnoseFlag(prompt, {
   const fullVerdict = testUnits(units);
   if (fullVerdict.infraError) {
     return { ok: false, infraError: true, error: fullVerdict.detail, probesUsed, baselineModels, matchedCategories };
+  }
+  if (fullVerdict.budgetExceeded) {
+    return { ok: false, error: 'max_probes is too low to test the prompt (use 2 or more).', probesUsed, costUsd: totalCostUsd, baselineModels, matchedCategories };
   }
   if (!fullVerdict.flagged) {
     return {
@@ -541,8 +577,12 @@ export function diagnoseFlag(prompt, {
     }
   }
 
+  // Search cut short before anything was proven: hand back the suspects, marked as unconfirmed.
+  const confirmed = isolated.length > 0;
+  if (!confirmed) isolated = suspectUnits.length ? suspectUnits : units;
+
   const clauseDetails = [];
-  if (isolated.length === 1 && isolated[0].kind === 'sentence' && probesUsed < maxProbes) {
+  if (confirmed && isolated.length === 1 && isolated[0].kind === 'sentence' && probesUsed < maxProbes) {
     const sent = isolated[0];
     const clauses = splitClauses(sent.text);
     if (clauses.length > 1) {
@@ -564,6 +604,7 @@ export function diagnoseFlag(prompt, {
     probesUsed,
     costUsd: totalCostUsd,
     budgetExceeded,
+    confirmed,
     units,
     flaggedSentences: isolated,
     clauseDetails,
@@ -573,9 +614,24 @@ export function diagnoseFlag(prompt, {
 
 // ---------- Transcript parsing (Claude Code JSONL) ----------
 
-export function readTranscript(file) {
+const TAIL_BYTES = 4 * 1024 * 1024;
+
+/** Parse a JSONL transcript; with `maxBytes` only the end of the file is read (transcripts reach tens of MB). */
+export function readTranscript(file, maxBytes = Infinity) {
   if (!file || !fs.existsSync(file)) return [];
-  return fs.readFileSync(file, 'utf8')
+  const { size } = fs.statSync(file);
+  let text;
+  if (size <= maxBytes) {
+    text = fs.readFileSync(file, 'utf8');
+  } else {
+    const buf = Buffer.alloc(maxBytes);
+    const fd = fs.openSync(file, 'r');
+    let read = 0;
+    try { read = fs.readSync(fd, buf, 0, maxBytes, size - maxBytes); } finally { fs.closeSync(fd); }
+    text = buf.toString('utf8', 0, read);
+    text = text.slice(text.indexOf('\n') + 1); // drop the line that was cut in half
+  }
+  return text
     .split('\n').filter(Boolean)
     .map((l) => { try { return JSON.parse(l); } catch { return null; } })
     .filter(Boolean);
@@ -596,47 +652,130 @@ function claudeUserText(e) {
   return t || null;
 }
 
-export function readClaudeTurns(file) {
+/** The record Claude Code writes when safeguards stop a response, or null. */
+function safeguardStop(e) {
+  if (e.neutralizedByFork) return null;
+  if (e.type === 'system' && e.subtype === 'model_refusal_fallback') {
+    return {
+      id: e.requestId || e.uuid,
+      category: e.apiRefusalCategory || null,
+      explanation: e.apiRefusalExplanation || '',
+      fromModel: e.originalModel || '',
+      toModel: e.fallbackModel || '',
+    };
+  }
+  if (e.type === 'assistant' && e.message?.stop_reason === 'refusal') {
+    const d = e.message.stop_details || {};
+    return { id: e.requestId || e.uuid, category: d.category || null, explanation: d.explanation || '', fromModel: e.message.model || '', toModel: '' };
+  }
+  return null;
+}
+
+function groupTurns(entries) {
   const out = [];
   let cur = null;
-  for (const e of readTranscript(file)) {
+  for (const e of entries) {
     if (e.isSidechain) continue;
     const p = claudeUserText(e);
     if (p !== null) {
-      cur = { prompt: p, reply: '', steps: [], model: '', isError: false };
+      cur = { prompt: p, reply: '', steps: [], model: '', requestedModel: '', isError: false, errorText: '', errorStatus: null, refusal: null };
       out.push(cur);
       continue;
     }
     if (!cur) continue;
+
+    const stop = safeguardStop(e);
+    if (stop) {
+      if (stop.toModel || !cur.refusal?.toModel) cur.refusal = stop; // keep the switch if the fallback model stops too
+      if (e.type === 'assistant') cur.model = e.message.model;
+      continue;
+    }
+    if (e.isApiErrorMessage || e.type === 'error') {
+      cur.isError = true;
+      cur.errorText = blocks(e).map((b) => b.text || '').join('\n').trim() || String(e.error?.message || e.error || '');
+      cur.errorStatus = e.apiErrorStatus ?? null;
+      continue;
+    }
+    if (e.type !== 'assistant') continue;
+
     for (const b of blocks(e)) {
-      if (e.type === 'assistant' && b.type === 'tool_use') {
+      if (b.type === 'tool_use') {
         cur.steps.push(`CALL ${b.name} ${clip(JSON.stringify(b.input ?? {}), 250)}`);
         cur.reply = '';
-      } else if (e.type === 'assistant' && b.type === 'text' && b.text.trim()) {
+      } else if (b.type === 'text' && b.text.trim()) {
         cur.reply = cur.reply ? `${cur.reply}\n${b.text}` : b.text;
       }
     }
-    if (e.type === 'assistant' && e.message?.model) cur.model = e.message.model;
-    if (e.isApiErrorMessage || e.type === 'error') cur.isError = true;
+    if (e.message?.model && e.message.model !== '<synthetic>') {
+      cur.model = e.message.model;
+      cur.requestedModel = e.requestedModel || '';
+      // The turn went on: an error was retried, or the same model recovered from the stop by itself.
+      cur.isError = false;
+      if (cur.refusal && !cur.refusal.toModel) cur.refusal = null;
+    }
   }
   return out;
 }
 
-export function flagInterruptMessage(diag, { targetModel, attempt = 1, maxRetries = 3 } = {}) {
+export const readClaudeTurns = (file) => groupTurns(readTranscript(file));
+
+/** The latest turn, reading only as much of the transcript's end as needed. */
+export function readLastTurn(file, tailBytes = TAIL_BYTES) {
+  let size = 0;
+  try { size = fs.statSync(file).size; } catch { return null; }
+  for (let bytes = tailBytes; ; bytes *= 4) {
+    const turns = groupTurns(readTranscript(file, bytes));
+    if (turns.length || bytes >= size) return turns[turns.length - 1] || null;
+  }
+}
+
+const CYBER_PROGRAM_URL = 'https://support.claude.com/en/articles/14604842-cyber-verification-program';
+
+/** Wake-up note for Claude. `refusal` is Claude Code's own safeguard record, when there is one. */
+export function flagInterruptMessage(diag, { targetModel, attempt = 1, maxRetries = 3, refusal = null } = {}) {
+  const target = normalizeClaudeModel(targetModel);
   const cats = (diag.matchedCategories || []).map((c) => `${c.id}: ${c.ruleHint}`);
+  const sentences = (diag.flaggedSentences || []).map((s) => `  [${s.index}] ${s.text}`);
   const lines = [
     `[flag-judge] Prompt flagged/downgraded (attempt ${attempt}/${maxRetries}, ${diag.kind}: ${clip(diag.detail, 140)}).`,
-    `Target model: ${normalizeClaudeModel(targetModel)} | Observed: ${(diag.observedModels || []).join(', ') || 'refused'} | Probes: ${diag.probesUsed}`,
-    'Flagged sentence(s) (verbatim):',
-    ...(diag.flaggedSentences || []).map((s) => `  [${s.index}] ${s.text}`),
-    ...(diag.clauseDetails || []).map((c) => `  Clause [${c.sentenceIndex}]: ${c.flaggedClauses.map((x) => `"${x}"`).join(' + ')}`),
-    ...(cats.length ? ['Matched rules:', ...cats.map((x) => `  - ${x}`)] : []),
-    '',
-    'Fix & retry concisely (minimize tokens):',
-    '1. Revise ONLY the flagged sentence(s)/framing per references/flag-rules.md—keep context, requested goal, performance, and lore intact (never obfuscate genuine policy violations).',
-    `2. Verify once: node "${SKILL_DIR.replace(/\\/g, '/')}/scripts/fj.mjs" verify --prompt-file <revised.txt> --model ${normalizeClaudeModel(targetModel)}`,
-    `3. Retry/continue with the verified prompt on ${normalizeClaudeModel(targetModel)}.`,
+    `Target model: ${target} | Observed: ${(diag.observedModels || []).join(', ') || 'refused'} | Probes: ${diag.probesUsed ?? 0}`,
   ];
+  if (refusal) lines.push(`Safeguard category (from Claude Code): ${refusal.category || 'not given'}`);
+
+  if (diag.handsOff) {
+    lines.push(
+      '',
+      'Do NOT reword or probe this prompt: flag-judge does not touch this category.',
+      '1. Tell the user in one or two sentences that this safeguard stopped the request.',
+      '2. If they think it is a mistake, point them to /feedback. Otherwise offer a safe alternative.',
+    );
+  } else if (diag.contextual) {
+    lines.push(
+      '',
+      `The prompt on its own passes on ${target}, so its wording is not the problem.`,
+      refusal
+        ? 'The trigger is most likely earlier in this session (tool output, file contents, screenshots).'
+        : 'Either the model was changed by hand, or something earlier in this session triggered it.',
+      '1. Do NOT rewrite the prompt.',
+      '2. Tell the user this in one or two sentences and suggest switching the model back or starting a fresh session with a short summary of the work so far.',
+    );
+  } else {
+    lines.push(
+      diag.confirmed === false ? 'Likely sentence(s) (verbatim, NOT confirmed by probes):' : 'Flagged sentence(s) (verbatim):',
+      ...(sentences.length ? sentences : ['  (the local scan found no obvious sentence)']),
+      ...(diag.clauseDetails || []).map((c) => `  Clause [${c.sentenceIndex}]: ${c.flaggedClauses.map((x) => `"${x}"`).join(' + ')}`),
+      ...(cats.length ? ['Matched rules:', ...cats.map((x) => `  - ${x}`)] : []),
+      '',
+      'Fix & retry concisely (minimize tokens):',
+      '1. Revise ONLY the flagged sentence(s)/framing per references/flag-rules.md. Keep context, requested goal, performance, and lore intact. Use only facts the user gave: never invent authorization or scope, and never obfuscate a genuine policy violation.',
+      `2. Verify once: node "${SKILL_DIR.replace(/\\/g, '/')}/scripts/fj.mjs" verify --prompt-file <revised.txt> --model ${target}`,
+      `3. If it passes, continue with the verified prompt on ${target}. If it is still flagged, stop rewording and tell the user.`,
+    );
+  }
+  if (refusal?.toModel) {
+    lines.push(`Note: this session now runs on ${refusal.toModel}, and only the user can switch it back. Do not redo finished work; tell them in one line to pick ${target} again${diag.contextual || diag.handsOff ? '' : ' and give them the verified prompt'}.`);
+  }
+  if (refusal?.category === 'cyber') lines.push(`For real security work, the official route is the Cyber Verification Program: ${CYBER_PROGRAM_URL}`);
   return lines.join('\n') + '\n';
 }
 

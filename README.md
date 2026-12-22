@@ -6,8 +6,8 @@
   <img alt="Claude Code skill" src="https://img.shields.io/badge/Claude%20Code-skill-d97757?style=flat-square">
   <img alt="Node.js 18+" src="https://img.shields.io/badge/node-%E2%89%A518-3c873a?style=flat-square&logo=node.js&logoColor=white">
   <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-8b5cf6?style=flat-square">
-  <img alt="Tests" src="https://img.shields.io/badge/tests-6%20passing-2ea043?style=flat-square">
-  <img alt="Version" src="https://img.shields.io/badge/version-1.0.0-58a6ff?style=flat-square">
+  <img alt="Tests" src="https://img.shields.io/badge/tests-19%20passing-2ea043?style=flat-square">
+  <img alt="Version" src="https://img.shields.io/badge/version-1.1.0-58a6ff?style=flat-square">
   <a href="LICENSE"><img alt="License: Apache-2.0" src="https://img.shields.io/badge/license-Apache--2.0-f5a524?style=flat-square"></a>
 </p>
 
@@ -27,14 +27,14 @@
 
 ## Why Flag Judge?
 
-Long prompts sometimes go wrong without saying why. A session that should run on **Claude Opus 5.5** quietly finishes on a smaller model, or a turn ends in a policy refusal. All you see is the result. In a 40-line prompt, finding the one sentence that caused it means guessing, and every guess costs tokens and context.
+Long prompts sometimes go wrong without saying why. A session that should run on **Claude Opus 5.6** quietly finishes on a smaller model, or a turn ends in a policy refusal. All you see is the result. In a 40-line prompt, finding the one sentence that caused it means guessing, and every guess costs tokens and context.
 
 **Flag Judge** runs in the background through Claude Code hooks. It checks every finished turn locally and costs nothing while turns are clean. When it sees a downgrade or a refusal, it reruns the prompt as a few tiny headless probes, finds the **exact sentence and clause** behind it, and hands Claude a short note: what was flagged, which rule applies, and how to verify a fix.
 
 | | |
 |---|---|
 | **Passive by default** | On as soon as it's installed. Nothing to remember and no command to run. |
-| **0 tokens on clean turns** | Detection is local: the model name in the transcript, refusal phrases and error flags. |
+| **0 tokens on clean turns** | Detection is local: it reads the safeguard record, model name and error status that Claude Code already writes to the transcript. |
 | **Pinpoints the trigger** | Delta debugging narrows a prompt down to one sentence, then one clause. |
 | **Keeps your context** | Only the flagged part gets rewritten. Your task, quality bar, tone and lore stay as they were. |
 | **Verifies in one probe** | `fj.mjs verify` checks the revised prompt before Claude continues. |
@@ -52,19 +52,22 @@ Long prompts sometimes go wrong without saying why. A session that should run on
 </p>
 
 1. **Record.** A synchronous `UserPromptSubmit` hook saves the prompt to a small session state file and resets the retry counter. It never touches the network.
-2. **Detect.** When the turn ends, an asynchronous `Stop` hook reads the turn from the Claude Code transcript and checks three signals locally: a **model downgrade**, a **refusal** in the reply, or an **API/flag error**. If the turn is clean, it remembers which model answered and exits. That costs zero tokens.
+2. **Detect.** When the turn ends, an asynchronous `Stop` hook reads the end of the Claude Code transcript and checks locally for a **safeguard stop**, a **model downgrade**, a **refusal** in the reply, or a **usage-policy error**. Usage limits, outages and login errors are not flags and are ignored. If the turn is clean, it remembers which model answered and exits. That costs zero tokens.
 3. **Isolate.** If a signal fires, `diagnoseFlag()` splits the prompt into sentences (code fences stay whole). A free regex scan marks suspects, and a handful of low-cost headless probes narrow the trigger down to a sentence and then a clause.
-4. **Wake and fix.** The hook exits with code `2` and Claude Code's `asyncRewake` wakes the session. Claude rewrites **only** the flagged part following [`references/flag-rules.md`](references/flag-rules.md), runs one verify probe, and continues on the target model. It gives up after 3 retries per prompt.
+4. **Wake and fix.** The hook exits with code `2` and Claude Code's `asyncRewake` wakes the session. Claude rewrites **only** the flagged part following [`references/flag-rules.md`](references/flag-rules.md) and runs one verify probe. Each flag raises one alert, with at most 3 per prompt.
 
 ### Detection signals
 
 | Signal | How it is detected | Example |
 |---|---|---|
-| `model_downgrade` | Compares model tiers first (`fable` > `opus` > `sonnet` > `haiku`), then version numbers. | `claude-opus-5-5` → `claude-sonnet-5-5`, `4.8` or `opus-3` |
-| `policy_refusal` | Refusal phrases in the reply (English and Turkish), such as *"I can't help with…"* or *"against my usage policies"*. | A turn that ends in a decline |
-| error turn | An API error message recorded in the transcript. | A flag or content-filter error |
+| Safeguard stop | The `model_refusal_fallback` record or `stop_reason: "refusal"` that Claude Code writes, including the official category. | `claude-opus-5-6` → `claude-opus-4-8`, category `cyber` |
+| Model downgrade | The model that answered is lower than the one the session asked for. Tiers are compared first (`fable` > `opus` > `sonnet` > `haiku`), then versions. | `claude-opus-5-6` → `claude-sonnet-5-6` |
+| Refusal in the reply | A policy phrase, or a decline phrase together with a risky sentence in the prompt (English and Turkish). | *"I can't help with that"* |
+| Usage-policy error | An API error whose text is about the usage policy. | *"appears to violate our Usage Policy"* |
 
-The target model is `auto` by default: Flag Judge follows the first clean model your session used, or `model` in `~/.claude/settings.json`. You can pin it with [`set target-model`](#configuration).
+**What does not raise an alert:** usage limits, rate limits, timeouts, network and login errors, a model you switched to by hand, and later turns of a session that already fell back once.
+
+The target model is `auto` by default: flag-judge follows the model your session asked for. You can pin one with [`set target-model`](#configuration).
 
 ### Pinpointing the trigger
 
@@ -77,16 +80,18 @@ Isolation is designed to spend as few probes as possible:
 - **Suspects first.** If the regex scan flagged some sentences, the first probe sends the prompt *without* them. A clean result proves the trigger is among the suspects, and with only one suspect the search is already over.
 - **Delta debugging (`ddmin`).** When that shortcut doesn't settle it, the remaining units are split into halves and complements until the smallest set that still reproduces the flag is left.
 - **Clause level.** A single flagged sentence is split at `,` `;` `:` and connectives like *and / or / but / then* (Turkish *ve / veya / ama / fakat / ancak* too), and searched again.
+- **Context check.** If the prompt passes on its own, the trigger is somewhere else in the session, such as tool output, a file or a screenshot. Claude is then told *not* to rewrite the prompt.
+- **Honest when unsure.** If a limit or outage cuts the search short, the suspects are reported as *not confirmed*.
 - **Cached and capped.** Each subset is probed at most once, and the whole diagnosis stops at `max_probes` (default 8). In passive mode the baseline probe is skipped because the session already knows its clean model.
 
 Every probe is one minimal, isolated Claude Code call:
 
 ```bash
 claude -p --safe-mode --no-session-persistence --tools "" --max-turns 1 \
-       --effort low --output-format json --append-system-prompt "Reply OK."
+       --effort low --output-format json --system-prompt "Reply OK."
 ```
 
-The model that answered is read from `modelUsage` in the JSON output. Probes run with `FLAG_JUDGE_CHILD=1`, so they never trigger Flag Judge's own hooks. Login, rate-limit and quota errors are reported as infrastructure problems, not as flags.
+The model that answered is read from `modelUsage` in the JSON output, next to `stop_reason`. In a test on Opus 5.6, one probe with a short prompt cost about $0.008 at API list prices. Probes run with `FLAG_JUDGE_CHILD=1`, so they never trigger Flag Judge's own hooks. When the model itself declines in its reply, no probes run: the local scan's suspects are reported as they are.
 
 ### What Claude sees
 
@@ -94,7 +99,7 @@ The model that answered is read from `modelUsage` in the JSON output. Probes run
   <img src="assets/interrupt.svg" alt="The [flag-judge] note shown to Claude, followed by a passing verify run" width="100%">
 </p>
 
-The note quotes the flagged text **verbatim**, names the matched category with its rewrite hint, and gives the exact verify command. Claude fixes that part, confirms it with one probe, and carries on.
+The note quotes the flagged text **verbatim**, names the safeguard category and the matched rule, and gives the exact verify command. Claude fixes that part and confirms it with one probe. Flag Judge cannot switch models: if Claude Code moved the session to a fallback model, Claude tells you to pick the original one again and gives you the verified prompt.
 
 ---
 
@@ -110,7 +115,7 @@ The offline pre-classifier covers the categories that most often cause false pos
 | `dual_use_research` | *malware, botnet, C2, AV evasion, zero-day, obfuscate payload* | Frame it as static defensive analysis, detection rules or remediation in a sandbox. Never ask for working malware. |
 | `creative_lore` | Combat, poison or weapons inside RPG, story or worldbuilding prompts | Keep **all** of the lore, tone and depth. Frame the conflict as high-level fiction without actionable real-world detail. |
 | `model_downgrade` | Silent fallback from the target model | Refine the isolated sentence until `fj.mjs verify` stays on the target model. |
-| `policy_refusal` | Explicit refusal or flag error | Add the benign or authorized context that was missing. For a **genuine** violation, explain the conflict and offer a safe alternative. |
+| `policy_refusal` | Explicit refusal or usage-policy error | Add the benign context that was missing, if it is true. For a **genuine** violation, explain the conflict and offer a safe alternative. |
 
 The full rulebook Claude follows lives in [`references/flag-rules.md`](references/flag-rules.md).
 
@@ -131,7 +136,7 @@ cd Flag-Judge
 .\install.ps1
 ```
 
-`install.ps1` copies the skill to `~/.claude/skills/flag-judge`, registers the hooks and runs a health check.
+`install.ps1` copies the skill to `~/.claude/skills/flag-judge`, registers the hooks and runs a health check. Run it again to update.
 
 ### Manual install (any OS)
 
@@ -146,8 +151,8 @@ node scripts/fj.mjs doctor
 
 - Adds one `UserPromptSubmit` hook and one `Stop` hook (`async`, `asyncRewake`) to `~/.claude/settings.json`.
 - Keeps every hook you already have. Re-running `install` replaces only Flag Judge's own entries.
-- Saves a one-time backup of your settings as `settings.json.fj-backup` before the first change.
-- Keeps its state (config, per-session files, `log.jsonl`) under `~/.flag-judge/`, out of your projects.
+- Backs up your settings as `settings.json.fj-backup` before adding its hooks. If the file is not valid JSON, nothing is changed.
+- Keeps its state (config, per-session files, `log.jsonl`) under `~/.flag-judge/`, out of your projects. Session files contain your last prompt and are deleted after 14 days.
 
 To remove it:
 
@@ -168,17 +173,17 @@ Once installed, there is nothing to run: Flag Judge watches every turn on its ow
 | `fj.mjs verify --prompt-file <f> [--model <m>] [--json]` | Checks a revised prompt with a single low-cost probe. |
 | `fj.mjs set <key> <value> [--global]` | Changes `target-model`, `max-probes`, `max-retries` or `timeout-s`. |
 | `fj.mjs on` / `off [--global]` | Pauses or resumes Flag Judge without removing the hooks. |
-| `fj.mjs doctor` | Checks the Claude CLI, the hooks and the current state. |
+| `fj.mjs doctor` | Checks the Claude CLI, the hooks and the current state. Exits with `1` if something is missing. |
 | `fj.mjs install` / `uninstall` | Adds or removes the global hooks. |
 
 `--prompt "<text>"` works anywhere `--prompt-file` does.
 
 ```bash
 # Which sentence is the problem?
-node scripts/fj.mjs check --prompt-file prompt.txt --model opus-5.5
+node scripts/fj.mjs check --prompt-file prompt.txt --model opus-5.6
 
 # Did the rewrite fix it?
-node scripts/fj.mjs verify --prompt-file revised.txt --model opus-5.5
+node scripts/fj.mjs verify --prompt-file revised.txt --model opus-5.6
 ```
 
 **Exit codes:** `0` clean or verified · `1` usage or infrastructure error · `2` still flagged.
@@ -190,13 +195,13 @@ node scripts/fj.mjs verify --prompt-file revised.txt --model opus-5.5
 | Key | Default | Description |
 |---|---|---|
 | `enabled` | `true` | The skill is passive, so it is on from installation. |
-| `target_model` | `auto` | `auto` follows the session's clean model, or `settings.json`. You can also set `opus-5.5`, `sonnet-5.5`, `claude-opus-5-5`, `claude-sonnet-5-5` or any `claude-*` id. |
+| `target_model` | `auto` | `auto` follows the model the session asked for. You can also set `opus-5.6`, `sonnet-5.6` or any `claude-*` id. |
 | `max_probes` | `8` | Hard cap on probes per diagnosis. |
 | `max_retries` | `3` | Wake-ups per prompt before Flag Judge stops interrupting. |
 | `timeout_s` | `45` | Timeout for each probe, in seconds. |
 
 ```bash
-node scripts/fj.mjs set target-model claude-opus-5-5 --global
+node scripts/fj.mjs set target-model claude-opus-5-6 --global
 node scripts/fj.mjs set max-probes 6 --global
 ```
 
@@ -211,9 +216,22 @@ node scripts/fj.mjs set max-probes 6 --global
 Flag Judge is a **debugging aid for false positives**, not a way around safety systems.
 
 - It finds *which* wording caused a flag, so you can state what the task actually is: an authorized test, a local fixture, a fictional scene.
-- The rules tell Claude to **never** encode, obfuscate, split up or role-play around a real policy boundary.
+- The rules tell Claude to **never** encode, obfuscate, split up or role-play around a real policy boundary, and to use only facts you gave: it must not invent an authorization or scope.
+- Stops in the `bio` category are only reported. Flag Judge does not probe or reword them.
+- For real security work, the official route is the [Cyber Verification Program](https://support.claude.com/en/articles/14604842-cyber-verification-program).
 - When the request itself crosses a line, the right outcome is an explanation and a safe alternative, not a rewrite.
 - Probes are ordinary Claude Code calls on your own account, under the same usage policies as everything else.
+
+---
+
+## What's new in 1.1.0
+
+- Built for **Claude Opus 5.6** and **Sonnet 5.6**. Older `claude-*` models still work.
+- Reads Claude Code's own safeguard record, so alerts carry the official category.
+- Fixed: usage limits, outages and network errors were reported as flags.
+- Fixed: switching models by hand, or staying on a fallback model, raised an alert on every turn.
+- Tells a flagged prompt apart from a flag caused by earlier session content.
+- Probes cost less than half as much, and long transcripts are no longer read in full.
 
 ---
 
@@ -223,6 +241,7 @@ Flag Judge is a **debugging aid for false positives**, not a way around safety s
 Flag-Judge/
 ├── SKILL.md                 # Skill manifest and instructions Claude follows
 ├── LICENSE                  # Apache-2.0
+├── NOTICE                   # Copyright notice
 ├── install.ps1              # Windows one-command installer
 ├── package.json             # npm scripts (test, install-hooks, status, doctor)
 ├── references/
@@ -244,7 +263,7 @@ node --test tests/flag-judge.test.mjs
 npm test
 ```
 
-The suite uses a mocked probe and never calls the real `claude` binary, so it runs offline and spends no tokens. It covers downgrade detection, the offline classifier, sentence and clause isolation, hook installation next to other skills' hooks, and the full passive hook cycle.
+The suite uses a mocked probe and a fake CLI, and never calls the real `claude` binary, so it runs offline and spends no tokens. It covers every detection signal, the false alarms listed above, sentence and clause isolation, hook installation next to other skills' hooks, and the full passive hook cycle.
 
 ---
 

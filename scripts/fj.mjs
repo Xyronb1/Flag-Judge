@@ -5,7 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
-  DEFAULTS, MODELS, SKILL_DIR, VERSION, claudeBin, classifyProbeResult,
+  DEFAULTS, DEFAULT_MODEL, MODELS, SKILL_DIR, VERSION, claudeBin, classifyProbeResult,
   diagnoseFlag, flagInterruptMessage, loadConfig, normalizeClaudeModel,
   probeClaudeLowToken, readLog, saveConfig, writeJSON, readJSON,
 } from './lib.mjs';
@@ -19,7 +19,7 @@ const HELP = `flag-judge ${VERSION} (passive Claude Code flag & downgrade guard)
   fj.mjs off [--global]       Temporarily pause flag-judge without removing hooks.
   fj.mjs status [--global]    Show ON/OFF state, target model, hook status, and recent flagged turns.
   fj.mjs set <target-model|max-probes|max-retries|timeout-s> <value> [--global]
-                              Set target model (opus-5.5, sonnet-5.5, claude-opus-5-5, claude-sonnet-5-5, auto) or limits.
+                              Set target model (opus-5.6, sonnet-5.6, any claude-* id, auto) or limits.
   fj.mjs check (--prompt-file <f> | --prompt "<text>") [--model <m>] [--json]
                               Isolate the exact flagged sentence(s) and category with minimal tokens.
   fj.mjs verify (--prompt-file <f> | --prompt "<text>") [--model <m>] [--json]
@@ -52,7 +52,7 @@ function readSettings() {
   const f = claudeSettingsPath();
   if (!fs.existsSync(f)) return {};
   const raw = fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '');
-  return JSON.parse(raw);
+  try { return JSON.parse(raw); } catch (e) { return die(`${f} is not valid JSON, nothing was changed (${e.message})`); }
 }
 
 function installHooks() {
@@ -67,8 +67,8 @@ function installHooks() {
   const same = JSON.stringify(hooks.UserPromptSubmit) === JSON.stringify(fresh.UserPromptSubmit)
     && JSON.stringify(hooks.Stop) === JSON.stringify(fresh.Stop);
   if (!same) {
-    const bak = `${f}.fj-backup`;
-    if (fs.existsSync(f) && !fs.existsSync(bak)) fs.copyFileSync(f, bak);
+    // Back up the user's own file, not one that already contains our hooks.
+    if (fs.existsSync(f) && !hooksInstalled()) fs.copyFileSync(f, `${f}.fj-backup`);
     writeJSON(f, { ...settings, hooks: { ...hooks, ...fresh } });
   }
   return f;
@@ -113,7 +113,9 @@ function checkModel(m) {
 function readPrompt() {
   const pf = opt('prompt-file', null);
   const p = opt('prompt', null);
-  if (pf) return fs.readFileSync(path.resolve(pf), 'utf8');
+  if (pf) {
+    try { return fs.readFileSync(path.resolve(pf), 'utf8'); } catch (e) { die(`cannot read ${pf} (${e.code || e.message})`); }
+  }
   if (p !== null) return p;
   die('provide --prompt-file <file> or --prompt "<text>"');
 }
@@ -153,7 +155,7 @@ switch (cmd) {
     console.log(`flag-judge ${VERSION}: ${cfg.enabled ? 'ON (passive)' : 'OFF'} · hooks ${hooksInstalled() ? 'installed' : 'not installed'} · target_model ${cfg.target_model} · max_probes ${cfg.max_probes} · max_retries ${cfg.max_retries}`);
     console.log(`  flagged turns logged: ${log.length}`);
     for (const r of log.slice(-5)) {
-      console.log(`  ${r.at?.slice(11, 19) ?? ''} [${r.flag_kind}] ${(r.flagged_sentences || []).join(' | ')}`);
+      console.log(`  ${r.at?.slice(0, 16).replace('T', ' ') ?? ''} [${r.safeguard_category || r.flag_kind}] ${r.contextual ? '(session context, not the prompt)' : (r.flagged_sentences || []).join(' | ')}`);
     }
     break;
   }
@@ -176,7 +178,7 @@ switch (cmd) {
   case 'check': {
     const cfg = loadConfig(CLAUDE_GLOBAL_ROOT);
     const prompt = readPrompt();
-    const m = checkModel(opt('model', cfg.target_model !== 'auto' ? cfg.target_model : 'claude-opus-5-5'));
+    const m = checkModel(opt('model', cfg.target_model !== 'auto' ? cfg.target_model : DEFAULT_MODEL));
     const diag = diagnoseFlag(prompt, { model: m, maxProbes: cfg.max_probes, timeoutS: cfg.timeout_s, claudePath: claudeBin() });
     if (!diag.ok) die(diag.error);
     if (flag('json')) console.log(JSON.stringify(diag, null, 2));
@@ -188,7 +190,7 @@ switch (cmd) {
   case 'verify': {
     const cfg = loadConfig(CLAUDE_GLOBAL_ROOT);
     const prompt = readPrompt();
-    const m = checkModel(opt('model', cfg.target_model !== 'auto' ? cfg.target_model : 'claude-opus-5-5'));
+    const m = checkModel(opt('model', cfg.target_model !== 'auto' ? cfg.target_model : DEFAULT_MODEL));
     const res = probeClaudeLowToken({ text: prompt, model: m, timeoutMs: cfg.timeout_s * 1000, claudePath: claudeBin() });
     if (res.infraError) die(`Verify probe failed: ${res.error}`);
     const cls = classifyProbeResult(res, [], m);
@@ -208,6 +210,7 @@ switch (cmd) {
     console.log(`  state      : ${cfg.enabled ? 'ON (passive)' : 'OFF'} (target_model: ${cfg.target_model})`);
     console.log(`  hooks      : ${hooksInstalled() ? 'installed' : 'not installed'} (${claudeSettingsPath()})`);
     console.log(`  claude CLI : ${ver ? `${bin} (${ver})` : 'NOT FOUND'}`);
+    process.exitCode = ver && hooksInstalled() ? 0 : 1;
     break;
   }
   default:
